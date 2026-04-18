@@ -3,7 +3,9 @@ require("dotenv").config();
 
 async function dbConnect() {
   mongoose
-    .connect(process.env.DB_URL)
+    .connect(
+      "mongodb+srv://quanson01627_db_user:0xP0zdvEgxXHi2ae@simpleblog.uggb4kn.mongodb.net/photo_app"
+    )
     .then(() => {
       console.log("Successfully connected to MongoDB Atlas!");
     })
