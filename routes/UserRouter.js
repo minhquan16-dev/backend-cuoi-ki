@@ -8,36 +8,34 @@ const Photo = require("../db/photoModel");
  */
 router.get("/list", async (req, res) => {
   try {
-    const users = await User.find({}).select("_id first_name last_name");
+    const users = await User.find({}).select("_id first_name last_name").lean();
 
-    const usersWithCounts = await Promise.all(
-      users.map(async (user) => {
-        // Đếm số ảnh của người dùng
-        const photoCount = await Photo.countDocuments({ user_id: user._id });
-
-        // Đếm số bình luận mà người này ĐÃ VIẾT (authored)
-        const photosWithUserComments = await Photo.find({
-          "comments.user_id": user._id,
-        });
-        let commentCount = 0;
-        photosWithUserComments.forEach((p) => {
-          p.comments.forEach((c) => {
-            if (c.user_id && c.user_id.toString() === user._id.toString()) {
-              commentCount++;
-            }
-          });
-        });
-
-        return {
-          _id: user._id,
-          first_name: user.first_name,
-          last_name: user.last_name,
-          photoCount: photoCount,
-          commentCount: commentCount,
-        };
+    const photos = await Photo.find({}).select("user_id comments.user_id").lean();
+    let photoCntByUser = {}
+    let cmtCntByUser ={}
+    photos.forEach((p)=>{
+      const userId = p.user_id.toString()
+      if(userId){
+        photoCntByUser[userId] = (photoCntByUser[userId] || 0) +1
+      }
+      p.comments.forEach((c)=>{
+        const cmtId = c.user_id.toString()
+        if(cmtId){
+          cmtCntByUser[cmtId] = (cmtCntByUser[cmtId] || 0)+1
+        }
       })
-    );
-    res.status(200).json(usersWithCounts);
+    })
+    const userWithCnt = users.map((user)=>{
+      const userId = user._id.toString();
+      return{
+        _id: user._id,
+        first_name: user.first_name,
+        last_name: user.last_name,
+        photoCount : photoCntByUser[userId] || 0,
+        commentCount: cmtCntByUser[userId] || 0,
+      }
+    })
+    res.status(200).json(userWithCnt);
   } catch (err) {
     res.status(500).json({ message: "Lỗi lấy danh sách", error: err });
   }
@@ -52,11 +50,11 @@ router.get("/:id", async (req, res) => {
       "_id first_name last_name location description occupation"
     );
     if (!user) {
-      return res.status(400).json({ message: "User not found" });
+      return res.status(404).json({ message: "User not found" });
     }
     res.status(200).json(user);
   } catch (err) {
-    res.status(400).json({ message: "Invalid ID format" });
+    res.status(404).json({ message: "Invalid ID format" });
   }
 });
 
@@ -66,34 +64,37 @@ router.get("/:id", async (req, res) => {
 router.get("/commentsOfUser/:id", async (req, res) => {
   try {
     const userId = req.params.id;
-    // Tìm tất cả ảnh có chứa bình luận của người này
-    const photos = await Photo.find({ "comments.user_id": userId });
-
-    let userComments = [];
-
-    // Duyệt qua từng bức ảnh để tính toán Photo Index
-    for (const p of photos) {
-      // Tìm vị trí của ảnh này trong danh sách ảnh của chủ sở hữu (phải sort theo thời gian giống UserPhotos)
-      const ownerPhotos = await Photo.find({ user_id: p.user_id }).sort({
-        date_time: 1,
-      });
-      const photoIndex = ownerPhotos.findIndex(
-        (item) => item._id.toString() === p._id.toString()
-      );
-
-      p.comments.forEach((c) => {
-        if (c.user_id && c.user_id.toString() === userId) {
+    const photoHaveCmtUser = await Photo.find({"comments.user_id": userId}).select(
+      "_id file_name user_id comments")
+    const ownerPhoto = [...new Set(photoHaveCmtUser.map((photo)=> photo.user_id.toString()))]
+    const photoU = await Photo.find({user_id:{$in:ownerPhoto}}).select(
+      "_id user_id date_time"
+    ).sort({date_time: 1})
+    const photoIndex = {}
+    photoU.forEach((photo)=>{
+      const userId = photo.user_id.toString()
+      if(!photoIndex[userId]){
+        photoIndex[userId] = []
+      }
+      photoIndex[userId].push(photo._id.toString())
+    })
+    const userComments = [];
+    photoHaveCmtUser.forEach((photo)=>{
+      const ownerId = photo.user_id.toString();
+      const photoIdx = photoIndex[ownerId].indexOf(photo._id.toString());
+      photo.comments.forEach((cmt)=>{
+        if(cmt.user_id.toString() === userId){
           userComments.push({
-            _id: c._id,
-            comment: c.comment,
-            date_time: c.date_time,
-            photo_file_name: p.file_name,
-            photo_owner_id: p.user_id,
-            photo_index: photoIndex, // Trả về index để Frontend nhảy đúng ảnh
-          });
+            _id:cmt._id,
+            comment: cmt.comment,
+            date_time: cmt.date_time,
+            photo_file_name: photo.file_name,
+            photo_owner_id: photo.user_id,
+            photo_index: photoIdx,
+          })
         }
-      });
-    }
+      })
+    })
     res.status(200).json(userComments);
   } catch (err) {
     res.status(400).json({ message: "Lỗi lấy bình luận", error: err });

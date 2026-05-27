@@ -7,7 +7,7 @@ const dbConnect = require("./db/dbConnect");
 const UserRouter = require("./routes/UserRouter");
 const PhotoRouter = require("./routes/PhotoRouter");
 const SchemaInfo = require("./db/schemaInfo"); // Để làm API /test/info
-const CommentRouter = require("./routes/CommentRouter");
+// const CommentRouter = require("./routes/CommentRouter");
 // Kết nối Database
 dbConnect();
 
@@ -27,7 +27,7 @@ app.use("/user", UserRouter);
 // thì ở đây app.use("/", ...) sẽ tạo ra đường dẫn /photosOfUser/:id
 app.use("/", PhotoRouter);
 
-app.use("/", CommentRouter);
+// app.use("/", CommentRouter);
 // 3. API kiểm tra thông tin Schema (Yêu cầu trang 1)
 app.get("/test/info", async (req, res) => {
   try {
