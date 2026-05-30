@@ -1,42 +1,84 @@
 const express = require("express");
+const mongoose = require("mongoose");
+const multer = require("multer");
+const path = require("path");
 const Photo = require("../db/photoModel");
-const User = require("../db/userModel"); // Cần import thêm User để kiểm tra ID
 const router = express.Router();
 
-/**
- * API: /photosOfUser/:id
- * Trả về danh sách ảnh của người dùng kèm bình luận đã được populate thông tin người dùng
- */
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, "images"),
+  filename: (req, file, cb) => {
+    const uniqueName = Date.now() + "-" + Math.round(Math.random() * 1e9);
+    cb(null, uniqueName + path.extname(file.originalname));
+  },
+});
+const upload = multer({ storage });
+
 router.get("/photosOfUser/:id", async (request, response) => {
   const id = request.params.id;
-
-  // Kiểm tra ID có đúng định dạng MongoDB (24 ký tự) không
-  const mongoose = require("mongoose");
   if (!mongoose.Types.ObjectId.isValid(id)) {
     return response.status(400).json({ message: "Invalid ID format" });
   }
 
   try {
-    // TÌM TẤT CẢ ẢNH CÓ user_id KHỚP VỚI ID TRUYỀN VÀO
     const photos = await Photo.find({ user_id: id }).populate({
       path: "comments.user_id",
-      model: "Users", // Tên model User của bạn
+      model: "Users",
       select: "_id first_name last_name",
     });
-
-    // Xử lý đổi tên trường user_id -> user cho giống Lab 1 (như đã hướng dẫn trước đó)
     const processedPhotos = photos.map((p) => {
       const pObj = p.toObject();
       pObj.comments = pObj.comments.map((c) => ({
         ...c,
-        user: c.user_id, // Gán object user vào trường user
+        user: c.user_id,
       }));
       return pObj;
     });
-
     response.status(200).json(processedPhotos);
   } catch (err) {
     response.status(500).json(err);
+  }
+});
+
+router.post("/commentsOfPhoto/:photo_id", async (req, res) => {
+  try {
+    const { comment } = req.body;
+    if (!comment || comment.trim() === "") {
+      return res.status(400).json({ message: "Comment cannot be empty" });
+    }
+
+    const photo = await Photo.findById(req.params.photo_id);
+    if (!photo) {
+      return res.status(400).json({ message: "Photo not found" });
+    }
+
+    photo.comments.push({
+      comment,
+      user_id: req.session.user._id,
+      date_time: new Date(),
+    });
+    await photo.save();
+    res.status(200).json(photo);
+  } catch (err) {
+    res.status(500).json({ message: "Add comment error", error: err.message });
+  }
+});
+
+router.post("/photos/new", upload.single("photo"), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: "No file in request" });
+    }
+
+    const newPhoto = await Photo.create({
+      file_name: req.file.filename,
+      user_id: req.session.user._id,
+      date_time: new Date(),
+      comments: [],
+    });
+    res.status(200).json(newPhoto);
+  } catch (err) {
+    res.status(500).json({ message: "Upload photo error", error: err.message });
   }
 });
 

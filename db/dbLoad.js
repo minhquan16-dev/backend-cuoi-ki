@@ -1,8 +1,8 @@
 const mongoose = require("mongoose");
+const dns = require("dns");
 require("dotenv").config();
-
+dns.setServers(["1.1.1.1", "8.8.8.8"]);
 const models = require("../modelData/models.js");
-
 const User = require("../db/userModel.js");
 const Photo = require("../db/photoModel.js");
 const SchemaInfo = require("../db/schemaInfo.js");
@@ -11,12 +11,12 @@ const versionString = "1.0";
 
 async function dbLoad() {
   try {
-    await mongoose.connect(
-      "mongodb+srv://quanson01627_db_user:0xP0zdvEgxXHi2ae@simpleblog.uggb4kn.mongodb.net/photo_app"
-    );
+    await mongoose.connect(process.env.DB_URL);
     console.log("Successfully connected to MongoDB Atlas!");
   } catch (error) {
     console.log("Unable connecting to MongoDB Atlas!");
+    console.error(error);
+    return;
   }
 
   await User.deleteMany({});
@@ -26,12 +26,14 @@ async function dbLoad() {
   const userModels = models.userListModel();
   const mapFakeId2RealId = {};
   for (const user of userModels) {
-    userObj = new User({
+    let userObj = new User({
       first_name: user.first_name,
       last_name: user.last_name,
       location: user.location,
       description: user.description,
       occupation: user.occupation,
+      login_name: user.login_name,
+      password: user.password,
     });
     try {
       await userObj.save();
@@ -47,13 +49,15 @@ async function dbLoad() {
       console.error("Error create user", error);
     }
   }
+
   const photoModels = [];
   const userIDs = Object.keys(mapFakeId2RealId);
   userIDs.forEach(function (id) {
     photoModels.push(...models.photoOfUserModel(id));
   });
+
   for (const photo of photoModels) {
-    photoObj = await Photo.create({
+    let photoObj = await Photo.create({
       file_name: photo.file_name,
       date_time: photo.date_time,
       user_id: mapFakeId2RealId[photo.user_id],
@@ -90,12 +94,12 @@ async function dbLoad() {
   }
 
   try {
-    schemaInfo = await SchemaInfo.create({
+    let schemaInfo = await SchemaInfo.create({
       version: versionString,
     });
     console.log("SchemaInfo object created with version ", schemaInfo.version);
   } catch (error) {
-    console.error("Error create schemaInfo", reportError);
+    console.error("Error create schemaInfo", error);
   }
   mongoose.disconnect();
 }

@@ -1,14 +1,12 @@
 const mongoose = require("mongoose");
+const dns = require("dns");
 require("dotenv").config();
 
+dns.setServers(["1.1.1.1", "8.8.8.8"]);
 async function dbConnect() {
   mongoose
-    .connect(
-      "mongodb+srv://quanson01627_db_user:0xP0zdvEgxXHi2ae@simpleblog.uggb4kn.mongodb.net/photo_app"
-    )
-    .then(() => {
-      console.log("Successfully connected to MongoDB Atlas!");
-    })
+    .connect(process.env.DB_URL)
+    .then(() => console.log("Successfully connected to MongoDB Atlas!"))
     .catch((error) => {
       console.log("Unable to connect to MongoDB Atlas!");
       console.error(error);
