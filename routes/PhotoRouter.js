@@ -5,6 +5,7 @@ const path = require("path");
 const Photo = require("../db/photoModel");
 const router = express.Router();
 
+// Cấu hình multer: lưu file vào thư mục images/ với tên unique
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, "images"),
   filename: (req, file, cb) => {
@@ -14,12 +15,12 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage });
 
+// GET /photosOfUser/:id - Lấy ảnh của user
 router.get("/photosOfUser/:id", async (request, response) => {
   const id = request.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) {
     return response.status(400).json({ message: "Invalid ID format" });
   }
-
   try {
     const photos = await Photo.find({ user_id: id }).populate({
       path: "comments.user_id",
@@ -40,6 +41,7 @@ router.get("/photosOfUser/:id", async (request, response) => {
   }
 });
 
+// POST /commentsOfPhoto/:photo_id - Thêm comment vào ảnh
 router.post("/commentsOfPhoto/:photo_id", async (req, res) => {
   try {
     const { comment } = req.body;
@@ -54,7 +56,7 @@ router.post("/commentsOfPhoto/:photo_id", async (req, res) => {
 
     photo.comments.push({
       comment,
-      user_id: req.session.user._id,
+      user_id: req.user._id,  // Lấy từ JWT token
       date_time: new Date(),
     });
     await photo.save();
@@ -64,6 +66,7 @@ router.post("/commentsOfPhoto/:photo_id", async (req, res) => {
   }
 });
 
+// POST /photos/new - Upload ảnh mới
 router.post("/photos/new", upload.single("photo"), async (req, res) => {
   try {
     if (!req.file) {
@@ -72,7 +75,7 @@ router.post("/photos/new", upload.single("photo"), async (req, res) => {
 
     const newPhoto = await Photo.create({
       file_name: req.file.filename,
-      user_id: req.session.user._id,
+      user_id: req.user._id,  // Lấy từ JWT token
       date_time: new Date(),
       comments: [],
     });
